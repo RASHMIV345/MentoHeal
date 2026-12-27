@@ -11,6 +11,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.web.csrf.CsrfToken;
 
 import java.util.Map;
 
@@ -19,7 +20,10 @@ import java.util.Map;
 public class AuthLoginController {
 
     private final AuthenticationManager authenticationManager;
-
+    @GetMapping("/csrf")
+    public Map<String, String> csrf(CsrfToken token) {
+    return Map.of("token", token.getToken());
+}
     public AuthLoginController(
             AuthenticationManager authenticationManager) {
         this.authenticationManager = authenticationManager;

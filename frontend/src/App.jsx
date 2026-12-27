@@ -1,148 +1,224 @@
-import { useEffect, useState } from "react";
-import axios from "axios";
-import {
-  Heart, Sparkles, Moon, BookHeart, Wind,
-  CalendarCheck, Sun, Cloud, CloudRain
-} from "lucide-react";
+
+import { useState, useEffect } from "react";
+import api from "./api";
+import Login from "./Login";
+import Register from "./Register";
 import "./App.css";
 
 const moods = [
-  { name: "Happy", icon: Sun, color: "#fff0cf" },
-  { name: "Okay", icon: Cloud, color: "#e8eaff" },
-  { name: "Anxious", icon: CloudRain, color: "#e9e2ff" },
-  { name: "Tired", icon: Moon, color: "#e0f3ef" }
+  { name: "Happy", emoji: "😊" },
+  { name: "Okay", emoji: "🙂" },
+  { name: "Anxious", emoji: "😟" },
+  { name: "Tired", emoji: "😴" }
 ];
 
 const features = [
-  { title: "Mood Journal", desc: "Understand your emotions.", icon: BookHeart, color: "#f9e8ee" },
-  { title: "Calm Space", desc: "Take a mindful break.", icon: Wind, color: "#e3f2ed" },
-  { title: "Daily Goals", desc: "Make small steps forward.", icon: CalendarCheck, color: "#f8efdc" },
-  { title: "AI Companion", desc: "Reflect and find helpful next steps.", icon: Sparkles, color: "#ebe6fb" }
+  { icon: "🌿", title: "Mindful Moments", description: "Take a pause and enjoy a moment of calm." },
+  { icon: "📖", title: "Daily Journaling", description: "Reflect on your thoughts and experiences." },
+  { icon: "🌸", title: "Self Care", description: "Explore small ways to care for yourself." },
+  { icon: "✨", title: "Positive Space", description: "Find gentle encouragement for your day." }
 ];
 
 export default function App() {
-  const [apiStatus, setApiStatus] = useState("Checking...");
+  const [user, setUser] = useState(null);
+  const [page, setPage] = useState("loading");
   const [selectedMood, setSelectedMood] = useState("");
   const [history, setHistory] = useState([]);
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const loadMoods = async () => {
+  const checkSession = async () => {
     try {
-      const response = await axios.get("/api/moods");
-      setHistory(response.data);
-      setApiStatus("Connected");
+      const response = await api.get("/auth/me");
+      setUser(response.data);
+      setPage("dashboard");
     } catch {
-      setApiStatus("Offline");
+      setUser(null);
+      setPage("login");
     }
   };
 
   useEffect(() => {
-    loadMoods();
+    checkSession();
   }, []);
 
-  const saveMood = async (mood) => {
-    setSelectedMood(mood);
-    setMessage("Saving...");
-
+  const loadMoods = async () => {
     try {
-      await axios.post("/api/moods", { mood });
-      setMessage("Your check-in was saved successfully!");
-      await loadMoods();
+      const response = await api.get("/moods");
+      setHistory(response.data);
     } catch {
-      setMessage("Couldn't save your check-in. Please try again.");
+      setFeedback("Unable to load mood history.");
     }
   };
 
+  useEffect(() => {
+    if (page === "dashboard") {
+      loadMoods();
+    }
+  }, [page]);
+
+  const saveMood = async (mood) => {
+    setBusy(true);
+    setFeedback("");
+
+    try {
+      await api.post("/moods", { mood });
+      setSelectedMood(mood);
+      setFeedback("Your check-in has been saved. Thank you for taking a moment for yourself.");
+      await loadMoods();
+    } catch (error) {
+      setFeedback(
+        error.response?.data?.message || "Could not save your check-in. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await api.get("/auth/csrf");
+      await api.post("/auth/logout", {});
+      setUser(null);
+      setHistory([]);
+      setSelectedMood("");
+      setPage("login");
+    } catch {
+      setFeedback("Logout failed. Please try again.");
+    }
+  };
+
+  if (page === "loading") return <p>Loading Mindora...</p>;
+
+  if (page === "login") {
+    return (
+      <Login
+        onLogin={checkSession}
+        onShowRegister={() => setPage("register")}
+      />
+    );
+  }
+
+  if (page === "register") {
+    return (
+      <Register
+        onRegistered={() => setPage("login")}
+        onShowLogin={() => setPage("login")}
+      />
+    );
+  }
+
   return (
-    <main className="app">
+    <div className="app">
       <aside className="sidebar">
-        <h2><Heart /> mindora</h2>
+        <h2>🌿 Mindora</h2>
         <p className="side-label">YOUR SPACE</p>
         <nav>
-          <a className="active" href="#">Overview</a>
-          <a href="#mood">Mood check-in</a>
-          <a href="#history">Mood history</a>
-          <a href="#features">Explore</a>
+          <a className="active" href="#home">🏡 Home</a>
+          <a href="#checkin">💜 Mood check-in</a>
+          <a href="#history">📖 My history</a>
+          <a href="#features">🌸 Wellness</a>
         </nav>
+
         <div className="sidebar-note">
-          <Sparkles />
-          <p>Small steps matter. Be gentle with yourself.</p>
+          <p>Remember</p>
+          <strong>You deserve kindness, including from yourself.</strong>
         </div>
       </aside>
 
-      <section className="content">
+      <div className="content" id="home">
         <header>
-          <span>Your personal wellness space</span>
-          <span className="status">● {apiStatus}</span>
+          <span>YOUR PERSONAL WELLNESS SPACE</span>
+          <span className="status">● Connected</span>
+          <button onClick={logout}>Log out</button>
         </header>
 
         <section className="welcome">
           <div>
             <span className="eyebrow">A LITTLE SPACE FOR YOU</span>
-            <h1>Welcome to your<br />safe space.</h1>
-            <p>No pressure to be perfect. Take today one step at a time.</p>
+            <h1>Hello, {user?.email?.split("@")[0] || "there"} 🌷</h1>
+            <p>
+              Take a breath. You don't have to figure everything out today.
+              One small step is enough.
+            </p>
           </div>
-          <div className="welcome-icon"><Heart size={75} /></div>
+          <div className="welcome-icon">🌱</div>
         </section>
 
-        <section id="mood" className="mood-section">
+        <section className="mood-section" id="checkin">
+          <span className="eyebrow">DAILY CHECK-IN</span>
           <h2>How are you feeling today?</h2>
-          <p>There are no wrong answers.</p>
+          <p>There are no right or wrong answers. Just check in with yourself.</p>
+
           <div className="moods">
-            {moods.map(({ name, icon: Icon, color }) => (
+            {moods.map((mood) => (
               <button
-                key={name}
-                onClick={() => saveMood(name)}
-                className={selectedMood === name ? "mood chosen" : "mood"}
-                style={{ background: color }}
+                key={mood.name}
+                className={`mood ${selectedMood === mood.name ? "chosen" : ""}`}
+                onClick={() => saveMood(mood.name)}
+                disabled={busy}
               >
-                <Icon size={27} />
-                <span>{name}</span>
+                <span style={{ fontSize: 30 }}>{mood.emoji}</span>
+                {mood.name}
               </button>
             ))}
           </div>
-          {message && <p className="feedback" role="status">{message}</p>}
+
+          {feedback && <p className="feedback" role="status">{feedback}</p>}
         </section>
 
-        <section id="history" className="history">
-          <h2>Your recent check-ins</h2>
+        <section className="history" id="history">
+          <span className="eyebrow">YOUR JOURNEY</span>
+          <h2>Recent check-ins</h2>
+
           {history.length === 0 ? (
-            <p>No check-ins yet. Your first one can start here.</p>
+            <p>No check-ins yet. You can add one whenever you feel ready.</p>
           ) : (
-            history.slice().reverse().slice(0, 5).map(item => (
-              <article className="history-item" key={item.id}>
+            history.map((item) => (
+              <div className="history-item" key={item.id}>
                 <strong>{item.mood}</strong>
-                <span>{new Date(item.createdAt).toLocaleString()}</span>
-              </article>
+                <span>
+                  {item.createdAt
+                    ? new Date(item.createdAt).toLocaleString()
+                    : ""}
+                </span>
+              </div>
             ))
           )}
         </section>
 
         <section id="features">
-          <h2>Your wellness toolkit</h2>
+          <span className="eyebrow">EXPLORE</span>
+          <h2>Little things for your wellbeing</h2>
           <div className="features">
-            {features.map(({ title, desc, icon: Icon, color }) => (
-              <article className="feature" key={title}>
-                <div className="feature-icon" style={{ background: color }}>
-                  <Icon size={25} />
+            {features.map((feature) => (
+              <article className="feature" key={feature.title}>
+                <div className="feature-icon" style={{ fontSize: 25 }}>
+                  {feature.icon}
                 </div>
-                <h3>{title}</h3>
-                <p>{desc}</p>
+                <h3>{feature.title}</h3>
+                <p>{feature.description}</p>
               </article>
             ))}
           </div>
         </section>
 
         <section className="companion">
-          <Sparkles size={30} />
+          <span style={{ fontSize: 35 }}>🐻</span>
           <div>
-            <h2>Meet Milo, your AI companion</h2>
-            <p>A supportive space to reflect, organize your thoughts and explore helpful next steps.</p>
+            <h2>Meet Milo</h2>
+            <p>
+              A gentle reminder: your wellbeing matters.
+              Take things one step at a time.
+            </p>
           </div>
         </section>
 
-        <footer>Mindora · Your feelings matter. Your pace matters.</footer>
-      </section>
-    </main>
+        <footer>
+          Mindora is a wellness support tool, not a replacement for
+          professional care.
+        </footer>
+      </div>
+    </div>
   );
 }
